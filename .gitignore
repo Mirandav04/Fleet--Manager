@@ -1,0 +1,20 @@
+# Entornos virtuales y archivos compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Variables de entorno y bases de datos locales
+.env
+*.db
+*.sqlite
+*.sqlite3
+
+# Archivos del editor y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

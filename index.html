@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fleet Manager - Panel de Control</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería QRCode.js para generar los códigos QR en el cliente -->
+    <script src="https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen p-6">
+
+    <div class="max-w-5xl mx-auto">
+        <!-- Encabezado -->
+        <header class="bg-white shadow-md rounded-2xl p-6 mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">🚚 Fleet Manager Dashboard</h1>
+                <p class="text-sm text-slate-500">Panel de control y monitoreo de flota en tiempo real</p>
+            </div>
+            
+            <!-- Configuración de Credenciales Multi-Tenant -->
+            <div class="flex flex-wrap gap-2 items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600">Company ID</label>
+                    <input type="number" id="companyId" value="1" class="border border-slate-300 rounded px-2 py-1 text-sm w-20 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600">API Key</label>
+                    <div class="relative flex items-center">
+                        <input type="password" id="apiKey" value="mi-api-key-secreta-1" class="border border-slate-300 rounded px-2 py-1 pr-8 text-sm w-40 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="button" onclick="toggleApiKeyVisibility()" aria-label="Mostrar u ocultar API Key" class="absolute right-2 text-slate-500 hover:text-slate-800 text-xs cursor-pointer">
+                            👁️
+                        </button>
+                    </div>
+                </div>
+                <button type="button" onclick="cargarDatos()" class="mt-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-1.5 rounded transition cursor-pointer">
+                    Conectar
+                </button>
+                <button type="button" onclick="abrirModalEmpresa()" class="mt-4 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold px-3 py-1.5 rounded transition cursor-pointer">
+                    + Empresa
+                </button>
+                <button type="button" onclick="cerrarSesion()" class="mt-4 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold px-3 py-1.5 rounded transition cursor-pointer">
+                    Cerrar sesión
+                </button>
+            </div>
+        </header>
+
+        <p id="authFeedback" class="text-xs mb-4 px-2 font-medium hidden"></p>
+
+        <!-- Tarjetas de Resumen -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Vehículos</p>
+                <p id="totalVehicles" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Al Día</p>
+                <p id="countAlDia" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Próximo Mantenimiento</p>
+                <p id="countProximo" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-rose-500">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Vencidos</p>
+                <p id="countVencido" class="text-3xl font-extrabold text-rose-600 mt-1">0</p>
+            </div>
+        </div>
+
+        <!-- Alta de Nueva Unidad (POST /vehicles/) -->
+        <div class="bg-white shadow-md rounded-2xl p-6 mb-8">
+            <h2 class="text-lg font-bold text-slate-900 mb-4">➕ Registrar Nueva Unidad</h2>
+            <form id="createVehicleForm" onsubmit="crearVehiculo(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre</label>
+                    <input type="text" id="newName" required placeholder="Ej: Volvo FH16" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo</label>
+                    <input type="text" id="newType" required placeholder="Ej: Camión" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kilómetros actuales</label>
+                    <input type="number" id="newKm" required min="0" placeholder="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Próximo mantenimiento (km)</label>
+                    <input type="number" id="newNextMaint" required min="0" placeholder="10000" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition cursor-pointer">
+                    Guardar Unidad
+                </button>
+            </form>
+            <p id="formFeedback" class="text-xs mt-2 hidden"></p>
+        </div>
+
+        <!-- Filtros y Listado -->
+        <div class="bg-white shadow-md rounded-2xl p-6">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Listado de Unidades</h2>
+                
+                <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                    <input type="text" id="searchInput" placeholder="Buscar por nombre..." oninput="filtrarVehiculos()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="text" id="typeFilter" placeholder="Filtrar por tipo..." oninput="filtrarVehiculos()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-full sm:w-40 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    
+                    <select id="statusFilter" onchange="filtrarVehiculos()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Todos los estados</option>
+                        <option value="AL DÍA">Al Día</option>
+                        <option value="PRÓXIMO">Próximo</option>
+                        <option value="VENCIDO">Vencido</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Contenedor de las Tarjetas -->
+            <div id="vehicleGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Se llenará dinámicamente -->
+            </div>
+            
+            <div id="noResults" class="hidden text-center py-10 text-slate-400">
+                No se encontraron vehículos con esos filtros.
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Crear Empresa / API Key (POST /companies/) -->
+    <div id="companyModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h3 class="text-lg font-bold text-slate-900 mb-1">🏢 Registrar Nueva Empresa</h3>
+            <p class="text-xs text-slate-500 mb-4">Crea una empresa y su API Key para probar el aislamiento multi-tenant.</p>
+            <form id="createCompanyForm" onsubmit="crearEmpresa(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre de la empresa</label>
+                    <input type="text" id="companyName" required placeholder="Ej: Logística Sur" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">API Key / Contraseña de acceso</label>
+                    <input type="text" id="newCompanyApiKey" required placeholder="Ej: clave-empresa-sur-123" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <p id="companyFeedback" class="text-xs hidden"></p>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="cerrarModalEmpresa()" class="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl transition cursor-pointer">
+                        Crear y Conectar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal para Editar / Actualizar Unidad (PUT /vehicles/{vehicle_id}) -->
+    <div id="editModal" class="hidden fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <h3 class="text-lg font-bold text-slate-900 mb-4">✏️ Editar Unidad</h3>
+            <form id="editVehicleForm" onsubmit="guardarEdicionVehiculo(event)" class="space-y-3">
+                <input type="hidden" id="editId">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre</label>
+                    <input type="text" id="editName" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo</label>
+                    <input type="text" id="editType" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kilómetros actuales</label>
+                    <input type="number" id="editKm" required min="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Próximo mantenimiento (km)</label>
+                    <input type="number" id="editNextMaint" required min="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <p id="editFeedback" class="text-xs text-rose-600 hidden"></p>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="cerrarModalEdicion()" class="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition cursor-pointer">
+                        Guardar Cambios
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Script de Conexión y Generación de QR -->
+    <script>
+        const API_URL = "http://127.0.0.1:8000";
+        let vehiclesCache = [];
+
+        function getAuthHeaders() {
+            return {
+                "x-company-id": document.getElementById("companyId").value,
+                "x-api-key": document.getElementById("apiKey").value
+            };
+        }
+
+        function toggleApiKeyVisibility() {
+            const input = document.getElementById("apiKey");
+            input.type = input.type === "password" ? "text" : "password";
+        }
+
+        function resetearResumen() {
+            document.getElementById("totalVehicles").innerText = "0";
+            document.getElementById("countAlDia").innerText = "0";
+            document.getElementById("countProximo").innerText = "0";
+            document.getElementById("countVencido").innerText = "0";
+            vehiclesCache = [];
+            document.getElementById("vehicleGrid").innerHTML = "";
+            document.getElementById("noResults").classList.add("hidden");
+        }
+
+        function cerrarSesion() {
+            document.getElementById("companyId").value = "";
+            document.getElementById("apiKey").value = "";
+            document.getElementById("apiKey").type = "password";
+            document.getElementById("searchInput").value = "";
+            document.getElementById("typeFilter").value = "";
+            document.getElementById("statusFilter").value = "";
+            document.getElementById("formFeedback").classList.add("hidden");
+            resetearResumen();
+            mostrarAuthFeedback("Sesión cerrada. Ingresá un Company ID y API Key para volver a conectarte.");
+        }
+
+        function mostrarAuthFeedback(mensaje, esError = false) {
+            const el = document.getElementById("authFeedback");
+            el.textContent = mensaje;
+            el.className = `text-xs mb-4 px-2 font-medium ${esError ? "text-rose-600" : "text-emerald-700"}`;
+            el.classList.remove("hidden");
+        }
+
+        function mostrarFeedback(mensaje, esError = false) {
+            const el = document.getElementById("formFeedback");
+            el.textContent = mensaje;
+            el.className = `text-xs mt-2 font-medium ${esError ? "text-rose-600" : "text-emerald-600"}`;
+            el.classList.remove("hidden");
+        }
+
+        function abrirModalEmpresa() {
+            document.getElementById("companyFeedback").classList.add("hidden");
+            document.getElementById("companyModal").classList.remove("hidden");
+        }
+
+        function cerrarModalEmpresa() {
+            document.getElementById("companyModal").classList.add("hidden");
+        }
+
+        async function crearEmpresa(event) {
+            event.preventDefault();
+            const feedback = document.getElementById("companyFeedback");
+            const name = document.getElementById("companyName").value.trim();
+            const apiKey = document.getElementById("newCompanyApiKey").value.trim();
+
+            try {
+                const res = await fetch(`${API_URL}/companies/`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, api_key: apiKey })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.detail || `Error ${res.status}`);
+                }
+
+                document.getElementById("companyId").value = data.company_id;
+                document.getElementById("apiKey").value = apiKey;
+                document.getElementById("createCompanyForm").reset();
+                cerrarModalEmpresa();
+                mostrarAuthFeedback(`Empresa "${data.name}" creada (ID: ${data.company_id}).`);
+                await cargarDatos();
+            } catch (error) {
+                console.error("Error al crear empresa:", error);
+                feedback.textContent = error.message || "No se pudo crear la empresa (verificá si el nombre o API Key ya existen).";
+                feedback.className = "text-xs text-rose-600";
+                feedback.classList.remove("hidden");
+            }
+        }
+
+        async function cargarDatos() {
+            const ok = await cargarResumen();
+            if (ok) {
+                await filtrarVehiculos();
+            }
+        }
+
+        async function cargarResumen() {
+            try {
+                const res = await fetch(`${API_URL}/vehicles/summary`, {
+                    headers: getAuthHeaders()
+                });
+                if (!res.ok) {
+                    resetearResumen();
+                    mostrarAuthFeedback("Credenciales inválidas o empresa inexistente. Contadores reiniciados en 0.", true);
+                    return false;
+                }
+                const data = await res.json();
+
+                document.getElementById("totalVehicles").innerText = data.total_vehicles;
+                document.getElementById("countAlDia").innerText = data.status_summary.al_dia;
+                document.getElementById("countProximo").innerText = data.status_summary.proximo;
+                document.getElementById("countVencido").innerText = data.status_summary.vencido;
+                mostrarAuthFeedback(`Conectado a: ${data.company_name}`);
+                return true;
+            } catch (error) {
+                console.error("Error al cargar resumen:", error);
+                resetearResumen();
+                mostrarAuthFeedback("No se pudo conectar con la API.", true);
+                return false;
+            }
+        }
+
+        async function filtrarVehiculos() {
+            const search = document.getElementById("searchInput").value;
+            const vType = document.getElementById("typeFilter").value;
+            const statusFilter = document.getElementById("statusFilter").value;
+
+            let url = `${API_URL}/vehicles/?`;
+            let params = new URLSearchParams();
+            if (search) params.append("search", search);
+            if (vType) params.append("v_type", vType);
+            if (statusFilter) params.append("status_filter", statusFilter);
+
+            try {
+                const res = await fetch(url + params.toString(), {
+                    headers: getAuthHeaders()
+                });
+
+                const grid = document.getElementById("vehicleGrid");
+                const noResults = document.getElementById("noResults");
+
+                if (!res.ok) {
+                    vehiclesCache = [];
+                    grid.innerHTML = "";
+                    noResults.classList.remove("hidden");
+                    return;
+                }
+
+                const vehicles = await res.json();
+                vehiclesCache = Array.isArray(vehicles) ? vehicles : [];
+                renderVehicles(vehiclesCache);
+
+            } catch (error) {
+                console.error("Error al filtrar vehículos", error);
+            }
+        }
+
+        async function crearVehiculo(event) {
+            event.preventDefault();
+            const payload = {
+                name: document.getElementById("newName").value.trim(),
+                v_type: document.getElementById("newType").value.trim(),
+                kilometers: Number(document.getElementById("newKm").value),
+                next_maintenance: Number(document.getElementById("newNextMaint").value)
+            };
+
+            try {
+                const res = await fetch(`${API_URL}/vehicles/`, {
+                    method: "POST",
+                    headers: {
+                        ...getAuthHeaders(),
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error(`Error ${res.status}`);
+                document.getElementById("createVehicleForm").reset();
+                mostrarFeedback("Unidad registrada correctamente.");
+                await cargarDatos();
+            } catch (error) {
+                console.error("Error al crear vehículo:", error);
+                mostrarFeedback("No se pudo registrar la unidad. Revisá los datos o credenciales.", true);
+            }
+        }
+
+        function abrirModalEdicion(id) {
+            const v = vehiclesCache.find((item) => item.id === id);
+            if (!v) return;
+            document.getElementById("editId").value = v.id;
+            document.getElementById("editName").value = v.name;
+            document.getElementById("editType").value = v.v_type;
+            document.getElementById("editKm").value = v.kilometers;
+            document.getElementById("editNextMaint").value = v.next_maintenance;
+            document.getElementById("editFeedback").classList.add("hidden");
+            document.getElementById("editModal").classList.remove("hidden");
+        }
+
+        function cerrarModalEdicion() {
+            document.getElementById("editModal").classList.add("hidden");
+        }
+
+        async function guardarEdicionVehiculo(event) {
+            event.preventDefault();
+            const vehicleId = document.getElementById("editId").value;
+            const editFeedback = document.getElementById("editFeedback");
+            const payload = {
+                name: document.getElementById("editName").value.trim(),
+                v_type: document.getElementById("editType").value.trim(),
+                kilometers: Number(document.getElementById("editKm").value),
+                next_maintenance: Number(document.getElementById("editNextMaint").value)
+            };
+
+            try {
+                const res = await fetch(`${API_URL}/vehicles/${vehicleId}`, {
+                    method: "PUT",
+                    headers: {
+                        ...getAuthHeaders(),
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData.detail || `Error ${res.status}`);
+                }
+                cerrarModalEdicion();
+                mostrarFeedback("Unidad actualizada correctamente.");
+                await cargarDatos();
+            } catch (error) {
+                console.error("Error al actualizar vehículo:", error);
+                editFeedback.textContent = error.message || "No se pudo actualizar la unidad.";
+                editFeedback.classList.remove("hidden");
+            }
+        }
+
+        async function eliminarVehiculo(vehicleId, nombre) {
+            if (!confirm(`¿Eliminar la unidad "${nombre}"?`)) return;
+
+            try {
+                const res = await fetch(`${API_URL}/vehicles/${vehicleId}`, {
+                    method: "DELETE",
+                    headers: getAuthHeaders()
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData.detail || `Error ${res.status}`);
+                }
+                mostrarFeedback(`Unidad "${nombre}" eliminada.`);
+                await cargarDatos();
+            } catch (error) {
+                console.error("Error al eliminar vehículo:", error);
+                mostrarFeedback(error.message || "No se pudo eliminar la unidad.", true);
+            }
+        }
+
+        function renderVehicles(vehicles) {
+            const grid = document.getElementById("vehicleGrid");
+            const noResults = document.getElementById("noResults");
+            grid.innerHTML = "";
+
+            if (!vehicles || vehicles.length === 0) {
+                noResults.classList.remove("hidden");
+                return;
+            } else {
+                noResults.classList.add("hidden");
+            }
+
+            vehicles.forEach((v) => {
+                let badgeColor = "bg-emerald-100 text-emerald-800";
+                if (v.status === "PRÓXIMO") badgeColor = "bg-amber-100 text-amber-800";
+                if (v.status === "VENCIDO") badgeColor = "bg-rose-100 text-rose-800";
+
+                const card = document.createElement("div");
+                card.className = "border border-slate-200 rounded-xl p-4 bg-slate-50 flex flex-col justify-between hover:shadow-md transition";
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start gap-2 mb-2">
+                            <h3 class="font-bold text-slate-900">${v.name}</h3>
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${badgeColor}">${v.status}</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-3">Tipo: <span class="font-medium text-slate-700">${v.v_type}</span></p>
+                        <div class="text-xs space-y-1 text-slate-600 mb-4">
+                            <p>Kilómetros actuales: <span class="font-semibold text-slate-900">${v.kilometers} km</span></p>
+                            <p>Próximo mantenimiento: <span class="font-semibold text-slate-900">${v.next_maintenance} km</span></p>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                        <div class="flex flex-col gap-2">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">QR de Maquinaria</span>
+                            <div class="flex gap-1.5">
+                                <button type="button" onclick="abrirModalEdicion(${v.id})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer">
+                                    Editar
+                                </button>
+                                <button type="button" onclick="eliminarVehiculo(${v.id}, '${v.name.replace(/'/g, "\\'")}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 transition cursor-pointer">
+                                    Eliminar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="qr-box bg-white p-1 rounded border border-slate-200 min-w-[72px] min-h-[72px] flex items-center justify-center shrink-0"></div>
+                    </div>
+                `;
+
+                const qrContainer = card.querySelector(".qr-box");
+                grid.appendChild(card);
+
+                const qrPayload = `ID:${v.id}|KM:${v.kilometers}`;
+
+                qrContainer.innerHTML = "";
+                const qrTarget = document.createElement("div");
+                qrContainer.appendChild(qrTarget);
+
+                if (typeof QRCode !== "undefined") {
+                    new QRCode(qrTarget, {
+                        text: qrPayload,
+                        width: 64,
+                        height: 64,
+                        correctLevel: QRCode.CorrectLevel.L
+                    });
+                } else {
+                    qrContainer.innerHTML = `<span class="text-[10px] text-rose-500 text-center">Sin librería QR</span>`;
+                }
+            });
+        }
+    </script>
+</body>
+</html>
